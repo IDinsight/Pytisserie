@@ -1,0 +1,180 @@
+# Tables, keys and order-free lists are kept in alphabetical order.
+
+[build-system]
+build-backend = "setuptools.build_meta"
+# 77+ supports SPDX `license` expressions with `license-files`. Kept by hand:
+# Dependabot ignores setuptools, since a build installs the newest version anyway.
+requires = ["setuptools>=77"]
+
+# Dev tools live in a dependency group, so they never appear in published metadata.
+[dependency-groups]
+dev = [
+    "coverage==7.17.3",
+    "detect-secrets==1.5.0",
+    "interrogate==1.7.0",
+    "prek==0.5.11",
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "pytest-randomly==5.1.0",
+    "pytest-xdist==3.8.0",
+    "ruff==0.17.6",
+    "rust-just==1.59.0",
+    "twine==7.0.0",
+    "ty==0.0.109",
+    "zizmor==1.33.1",
+]
+
+[project]
+authors = [{name = "IDinsight DSEM", email = "dsem@idinsight.org" }]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Environment :: Console",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+dependencies = []
+description = "A data set management layer. At an early stage: the pytisserie command only reports its version."
+license = "MIT"
+license-files = ["LICENSE"]
+maintainers = [{name = "IDinsight DSEM", email = "dsem@idinsight.org" }]
+name = "pytisserie"
+readme = "README.md"
+requires-python = ">=3.13"
+# Bumped by release-please's release pull requests, with uv.lock; not edited by hand.
+version = "0.0.0"
+
+[project.scripts]
+pytisserie = "pytisserie.cli:main"
+
+[project.urls]
+Documentation = "https://idinsight.github.io/Pytisserie/"
+Homepage = "https://github.com/IDinsight/Pytisserie"
+Issues = "https://github.com/IDinsight/Pytisserie/issues"
+Repository = "https://github.com/IDinsight/Pytisserie"
+
+# pytest coverage
+[tool.coverage.report]
+exclude_lines = [
+    "if TYPE_CHECKING:",
+    'if __name__ == "__main__"',
+    "if __name__ == '__main__'",
+    "pragma: no cover",
+]
+
+[tool.coverage.run]
+branch = true
+concurrency = ["thread"]
+patch = ["subprocess"]
+source = ["pytisserie"]
+
+# interrogate: docstring coverage. Ruff's missing-docstring rules are off, so this is the
+# one check that every module, class and function (private and nested ones included)
+# has a docstring.
+[tool.interrogate]
+color = true
+exclude = ["*/__init__.py"]
+ext = []
+fail-under = 100
+ignore-init-method = false
+ignore-init-module = false
+ignore-magic = false
+ignore-module = false
+ignore-nested-classes = false
+ignore-nested-functions = false
+ignore-overloaded-functions = false
+ignore-private = false
+ignore-property-decorators = false
+ignore-regex = ["^mock_.*", "__init__.py*"]
+ignore-semiprivate = false
+ignore-setters = false
+omit-covered-files = false
+quiet = false
+verbose = 0  # Possible values: 0 (minimal output), 1 (-v), 2 (-vv)
+whitelist-regex = []
+
+# pytest
+# Tests import `pytisserie` as installed in the environment; nothing adds `src` to the
+# path. pytest-randomly runs them in a random order and prints the seed; rerun that
+# order with `uv run pytest --randomly-seed=<seed>`.
+[tool.pytest.ini_options]
+# Fail on an unknown marker or setting instead of ignoring it.
+addopts = ["--strict-config", "--strict-markers"]
+testpaths = ["tests"]
+# A test marked xfail that passes fails the run, so stale xfail marks get noticed.
+xfail_strict = true
+
+# ruff: formatting (in place of black), import sorting (in place of isort) and linting
+# (in place of pylint, plus flake8-style rule families).
+[tool.ruff]
+line-length = 88
+target-version = "py313"
+
+[tool.ruff.lint]
+ignore = [
+    # interrogate checks that docstrings exist (see above); Ruff checks only their format.
+    "D100", "D101", "D102", "D103", "D104", "D105", "D106", "D107",
+    # House style keeps a blank line between a function's docstring and its body.
+    "D202",
+]
+select = [
+    "ANN",  # type hints in function signatures
+    "B",    # likely bugs (flake8-bugbear)
+    "C4",   # comprehensions
+    "C90",  # McCabe complexity
+    "D",    # docstring format (NumPy convention, below)
+    "E",    # pycodestyle errors
+    "F",    # pyflakes
+    "I",    # import sorting
+    "PL",   # pylint rules
+    "PT",   # pytest style
+    "RET",  # return statements
+    "RUF",  # Ruff's own rules
+    "S",    # security (flake8-bandit)
+    "SIM",  # simplifications
+    "UP",   # current Python syntax (pyupgrade)
+    "W",    # pycodestyle warnings
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["pytisserie"]
+lines-between-types = 1
+
+[tool.ruff.lint.isort.import-heading]
+first-party = "Package Library"
+future = "Future Library"
+local-folder = "Local Folder"
+standard-library = "Standard Library"
+third-party = "Third Party Library"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.per-file-ignores]
+# Tests use bare `assert` and literal expected values.
+"tests/**" = ["PLR2004", "S101"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+include = ["pytisserie*"]
+where = ["src"]
+
+[tool.uv]
+# Reinstall the project when any packaged file changes, so new modules are picked up
+# by the strict editable install below. Only the package folder is watched: the build
+# writes `src/pytisserie.egg-info/`, and watching that would rebuild on every `uv run`.
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/pytisserie/**/*" }]
+# Strict editable install: the environment sees only the files a wheel would contain,
+# instead of the whole `src/` directory, so packaging mistakes fail the tests.
+config-settings-package = { pytisserie = { editable_mode = "strict" } }
+# A lower bound, not an exact pin: Dependabot's uv updater fails on any uv the bound
+# excludes, so it must stay at or below the uv Dependabot runs. Kept by hand:
+# Dependabot has no updater for it.
+required-version = ">=0.8.1"
