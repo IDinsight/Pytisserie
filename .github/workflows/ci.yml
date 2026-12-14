@@ -1,0 +1,135 @@
+name: CI
+
+# Runs the same commands that are executed locally: install, the hooks, every lint
+# recipe and the tests on each supported Python version (3.13 and 3.14), and the build
+# with the wheel smoke test on Linux, macOS and Windows. The "Lint and test" job passes
+# only when all of them pass. Pull requests to main include Dependabot's.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request cancels the run still going for it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The branch ruleset requires the check named "Lint and test". This job gives it that
+  # name, and the work runs in the jobs it needs.
+  gate:
+    name: Lint and test
+    needs: [lint-and-test, wheel]
+    # Without this the job is skipped when a needed job fails, and the ruleset counts a
+    # skipped check as passed.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless every needed job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Needed jobs ended with: $RESULTS"
+          for result in $RESULTS; do
+            if [[ "$result" != "success" ]]; then
+              echo "::error::A needed job ended with '$result'."
+              exit 1
+            fi
+          done
+
+  lint-and-test:
+    name: Lint and test (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # Each version's result matters, so one failure does not cancel the other.
+      fail-fast: false
+      matrix:
+        # The Python versions pyproject.toml's classifiers declare; keep them equal.
+        python: ["3.13", "3.14"]
+    env:
+      # Overrides .python-version for every uv command in the job, the ones the hooks
+      # and recipes run included; uv installs that Python if the runner lacks it.
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          # Kept by hand: one exact uv that meets `[tool.uv] required-version` in
+          # pyproject.toml. Dependabot does not update it.
+          version: "0.13.8"
+
+      # prek's hook environments (Node, prettier, markdownlint, pre-commit-hooks) are
+      # rebuilt only when the hook config, the locked prek version or the job's Python
+      # version changes.
+      - name: Cache prek hook environments
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/prek
+          key: prek-${{ runner.os }}-py${{ matrix.python }}-${{ hashFiles('.pre-commit-config.yaml', 'uv.lock') }}
+
+      - name: Install the dev environment
+        run: uv run --locked just install
+
+      # Hooks run before the lint recipes, which write fixes, so unformatted files fail
+      # here instead of being fixed silently. The zizmor hook uses the token for its
+      # online audits.
+      - name: Run every git hook
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --locked prek run --all-files --show-diff-on-failure
+
+      - name: Run every lint recipe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --locked just lint
+
+      # A file the lint recipes changed means the commit is missing a fix.
+      - name: Fail if the lint recipes changed any file
+        run: git diff --exit-code
+
+      - name: Run the tests
+        run: uv run --locked just test
+
+  wheel:
+    name: Wheel install (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      # Each system's result matters, so one failure does not cancel the others.
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        # Git Bash on Windows, so the build recipe's bash commands run on every system.
+        shell: bash
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          # Kept by hand, with the same version as the lint-and-test job.
+          version: "0.13.8"
+
+      - name: Build the wheel and sdist and check their metadata
+        run: uv run --locked just build
+
+      # Installs the wheel with pip in a fresh environment and runs it with uvx, checking
+      # that the pytisserie command prints the wheel's version each time.
+      - name: Run the wheel smoke test
+        run: uv run --locked python scripts/smoke_installed_wheel.py

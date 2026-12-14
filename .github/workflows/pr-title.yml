@@ -1,0 +1,42 @@
+name: PR title
+
+# Pull requests merge by squash only, so a pull request's title becomes its commit
+# message on main. release-please reads those messages to choose the next version and
+# write the changelog, so every title must be a Conventional Commit.
+on:
+  pull_request:
+    branches: [main]
+    # `synchronize` checks the title again on every new commit, so each head commit
+    # carries the check that the branch ruleset requires.
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+# A newer event for the same pull request cancels the check still running for it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    name: Conventional Commit PR title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The title is untrusted input, so it reaches the script as an environment
+      # variable and is never pasted into the script text. Accepted: a type, an optional
+      # scope in parentheses, `!` for a breaking change, then `: ` and a description, as
+      # in `feat: …`, `fix(cli)!: …`, release-please's `chore(main): release X.Y.Z` and
+      # Dependabot's `ci(deps): …` and `build(deps): …`.
+      - name: Check that the title is a Conventional Commit
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([A-Za-z0-9._/-]+\))?!?: [^[:space:]].*$'
+          printf 'Title: %s\n' "$TITLE"
+          if [[ ! "$TITLE" =~ $pattern ]]; then
+            echo "::error::The pull request title is not a Conventional Commit."
+            echo "Use '<type>(<optional scope>)!: <description>', for example 'feat: add the version command'."
+            echo "Types: build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test. '!' marks a breaking change."
+            exit 1
+          fi
