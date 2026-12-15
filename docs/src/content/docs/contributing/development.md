@@ -158,3 +158,10 @@ A pull request can merge only when its branch is up to date with `main` and four
 checks pass: `Lint and test`, `TruffleHog secret scan` (which scans the pull
 request's commits for verified secrets), `Conventional Commit PR title` and
 `Build the docs`. [Releases](../releases/) shows which titles make a release.
+
+It also needs one approving review from someone with write access to the
+repository. GitHub doesn't let authors approve their own pull requests, and
+Dependabot's pull requests need a review like any other. Repository admins can
+merge a pull request without the review, by choosing to bypass the rules when
+they merge it. They can't skip the four checks, and nobody can push to `main`
+directly.

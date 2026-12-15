@@ -18,6 +18,11 @@ Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
 3. Before it can merge, the branch must be up to date with `main` and four
    checks must pass: `Lint and test`, `TruffleHog secret scan`,
    `Conventional Commit PR title` and `Build the docs`.
+4. It also needs one approving review from someone with write access to the
+   repository. GitHub doesn't let you approve your own pull request.
+
+Repository admins can merge a pull request without the approving review, but not
+without the four checks. Nobody can push to `main` directly.
 
 ## Pull request titles
 

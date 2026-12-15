@@ -49,7 +49,11 @@ the release pull request is merged, so check its version before merging it.
 
 1. Wait for CI to pass on the release pull request, and read its version and
    `CHANGELOG.md` entry.
-2. Merge it.
+2. Merge it. release-please opens the release pull request with the maintainer's
+   token, so the maintainer is its author and can't approve it. As a repository
+   admin, the maintainer merges it without an approving review, by choosing to
+   bypass the rules when merging. Anyone else with write access can approve it
+   instead.
 3. Watch the `Release` workflow in the repository's Actions tab. When the `pypi`
    environment requires a reviewer, the `Publish to PyPI` job waits until a
    reviewer approves it under **Review deployments**.
@@ -160,11 +164,27 @@ new repository, use these values.
 site at `https://idinsight.github.io/Pytisserie/` is public as soon as anything
 is published to it, even while the repository is private.
 
-**Ruleset** (**Settings → Rules → Rulesets**): a branch ruleset named `main`.
-Create it after the four checks below have run on a pull request in the
-repository.
+**Actions** (**Settings → Actions → General**), under workflow permissions:
 
-- Enforcement: **Active**, with an empty bypass list.
+- The default permissions are read and write. Every workflow sets the
+  permissions it needs.
+- **Allow GitHub Actions to create and approve pull requests**: off, so that no
+  workflow can approve a pull request. This also stops workflows from opening
+  pull requests with their own token. release-please uses its own token, so it
+  isn't affected.
+
+**Rulesets** (**Settings → Rules → Rulesets**): two branch rulesets, `main` and
+`main-review`. GitHub applies the rules of both to the default branch, and where
+both set the same rule, the stricter setting applies. A ruleset's bypass list
+covers only that ruleset's rules. The approval rule has its own ruleset so that
+repository admins can skip the approval while the checks in `main` still apply
+to everyone.
+
+The `main` ruleset. Create it after the four checks below have run on a pull
+request in the repository.
+
+- Enforcement: **Active**, with an empty bypass list, so nobody can skip its
+  rules.
 - Target: the default branch.
 - **Restrict deletions** and **Block force pushes**.
 - **Require a pull request before merging**, with 0 required approvals and
@@ -175,6 +195,20 @@ repository.
   before merging** on, and these four checks, each from GitHub Actions:
   `Lint and test`, `TruffleHog secret scan`, `Conventional Commit PR title` and
   `Build the docs`.
+
+The `main-review` ruleset. Turn off **Allow GitHub Actions to create and approve
+pull requests** first, so that no workflow can approve a pull request while this
+ruleset exists.
+
+- Enforcement: **Active**.
+- Target: the default branch.
+- Bypass list: the repository admin role, set to **For pull requests only**.
+  Repository admins can then merge a pull request without its approving review,
+  but can't push to `main` directly.
+- **Require a pull request before merging**, with 1 required approval and squash
+  as the only allowed merge method. Every other pull request option is off, as
+  in `main`. Only approvals from people with write access count.
+- No other rules.
 
 ### Making the repository public
 
@@ -201,8 +235,9 @@ order:
    required reviewer. Don't merge the release pull request before the reviewer
    rule is active, or the upload to PyPI would run without approval.
 3. Register the PyPI pending trusted publisher, as described above.
-4. Merge the release pull request for 0.1.0. This creates the `v0.1.0` tag and
-   its GitHub release.
+4. Merge the release pull request for 0.1.0, bypassing the approval as
+   [Make a release](#make-a-release) describes. This creates the `v0.1.0` tag
+   and its GitHub release.
 5. In the `Release` workflow's run, approve the `pypi` deployment.
 6. Check that `uvx pytisserie@0.1.0 --version` prints `pytisserie 0.1.0`.
 7. Check that [IDinsight's PyPI organization](https://pypi.org/org/idinsight/)
