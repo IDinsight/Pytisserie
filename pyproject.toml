@@ -44,7 +44,7 @@ name = "pytisserie"
 readme = "README.md"
 requires-python = ">=3.13"
 # Bumped by release-please's release pull requests, with uv.lock; not edited by hand.
-version = "0.0.0"
+version = "0.1.0"
 
 [project.scripts]
 pytisserie = "pytisserie.cli:main"
